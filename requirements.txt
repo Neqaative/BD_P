@@ -1,0 +1,8 @@
+numpy
+pandas
+matplotlib
+tabulate
+psycopg[binary]
+mysql-connector-python
+cassandra-driver
+pymongo

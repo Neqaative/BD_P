@@ -1,0 +1,78 @@
+# One engine at a time:  docker compose --profile postgres up -d
+# Every engine gets the same limits (4 GB RAM, 2 CPUs) so the comparison is fair.
+x-limits: &limits
+  deploy:
+    resources:
+      limits:
+        cpus: "2"
+        memory: 4g
+
+services:
+  postgres:
+    <<: *limits
+    profiles: [postgres]
+    image: postgres:17
+    environment:
+      POSTGRES_USER: ztb
+      POSTGRES_PASSWORD: ztb
+      POSTGRES_DB: fintech
+    command: ["postgres", "-c", "shared_buffers=1GB", "-c", "work_mem=64MB",
+              "-c", "maintenance_work_mem=512MB", "-c", "max_wal_size=4GB"]
+    ports: ["5433:5432"]
+    volumes: [pg_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ztb -d fintech"]
+      interval: 5s
+      retries: 30
+
+  mysql:
+    <<: *limits
+    profiles: [mysql]
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_USER: ztb
+      MYSQL_PASSWORD: ztb
+      MYSQL_DATABASE: fintech
+    # --skip-log-bin: no replication on a single node; PostgreSQL has no binlog equivalent either
+    command: ["--local-infile=1", "--skip-log-bin", "--innodb-buffer-pool-size=1G",
+              "--innodb-redo-log-capacity=2G", "--max-allowed-packet=256M"]
+    ports: ["3307:3306"]
+    volumes: [mysql_data:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uztb", "-pztb"]
+      interval: 5s
+      retries: 40
+
+  cassandra:
+    <<: *limits
+    profiles: [cassandra]
+    image: cassandra:5.0
+    environment:
+      MAX_HEAP_SIZE: 2G
+      HEAP_NEWSIZE: 400M
+      CASSANDRA_CLUSTER_NAME: ztb
+    ports: ["9042:9042"]
+    volumes: [cassandra_data:/var/lib/cassandra]
+    healthcheck:
+      test: ["CMD-SHELL", "cqlsh -e 'describe keyspaces' > /dev/null 2>&1"]
+      interval: 10s
+      retries: 30
+
+  mongo:
+    <<: *limits
+    profiles: [mongo]
+    image: mongo:8.0
+    command: ["--wiredTigerCacheSizeGB", "1"]
+    ports: ["27017:27017"]
+    volumes: [mongo_data:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      retries: 30
+
+volumes:
+  pg_data:
+  mysql_data:
+  cassandra_data:
+  mongo_data:
